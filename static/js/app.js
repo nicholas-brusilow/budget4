@@ -31,6 +31,19 @@ export function getMeta() {
   return meta;
 }
 
+/**
+ * Necessity levels excluded by the "Hide all investments/donations" toggles.
+ * Matched case-insensitively against the known necessity levels.
+ */
+export function excludedNecessities() {
+  const levels = ((meta && meta.necessity_levels) || []).map((n) => n.name);
+  const match = (needle) => levels.filter((name) => String(name).toLowerCase() === needle);
+  const out = [];
+  if (store.get(store.KEYS.hideInvestments)) out.push(...match('investment'));
+  if (store.get(store.KEYS.hideDonations)) out.push(...match('donation'));
+  return out;
+}
+
 /** Show the sidebar "Demo data" badge and label the demo/live toggle. */
 function updateDemoControls() {
   const badge = document.getElementById('demo-badge');
@@ -90,11 +103,11 @@ const NAV_ITEMS = [
   { path: '/import', label: 'Import Settings', title: 'Import Settings', subtitle: 'Configure how account folders are parsed', icon: 'import', render: importSettings.render },
   { path: '/categories', label: 'Categories', title: 'Categories', subtitle: 'Manage categories and necessity levels', icon: 'categories', render: categories.render },
   { path: '/auto', label: 'Automatic Categorization', title: 'Automatic Categorization', subtitle: 'Regex rules and proposed categorizations', icon: 'auto', render: autoCategorization.render },
-  { path: '/pie', label: 'Pie Charts', title: 'Pie Charts', subtitle: 'Spending breakdown by category and necessity', icon: 'pie', render: pieCharts.render, filters: true },
-  { path: '/bar', label: 'Bar Charts', title: 'Bar Charts', subtitle: 'Spending ranked by category and necessity', icon: 'bar', render: barCharts.render, filters: true },
-  { path: '/mom', label: 'Month-over-Month', title: 'Month-over-Month', subtitle: 'Compare complete months in the selected range', icon: 'mom', render: monthOverMonth.render, filters: true },
-  { path: '/cumulative', label: 'Cumulative Line Plot', title: 'Cumulative Line Plot', subtitle: 'Cumulative spending over the selected range', icon: 'cumulative', render: cumulativeLinePlot.render, filters: true },
-  { path: '/income-expenditure', label: 'Income Expenditure View', title: 'Income Expenditure View', subtitle: 'Income streams flowing into expenditure', icon: 'flow', render: incomeExpenditure.render, filters: true, hideCategoryFilter: true, hideNecessityFilter: true },
+  { path: '/pie', label: 'Pie Charts', title: 'Pie Charts', subtitle: 'Spending breakdown by category and necessity', icon: 'pie', render: pieCharts.render, filters: true, showNecessityToggles: true },
+  { path: '/bar', label: 'Bar Charts', title: 'Bar Charts', subtitle: 'Spending ranked by category and necessity', icon: 'bar', render: barCharts.render, filters: true, showNecessityToggles: true },
+  { path: '/mom', label: 'Month-over-Month', title: 'Month-over-Month', subtitle: 'Compare complete months in the selected range', icon: 'mom', render: monthOverMonth.render, filters: true, showNecessityToggles: true },
+  { path: '/cumulative', label: 'Cumulative Line Plot', title: 'Cumulative Line Plot', subtitle: 'Cumulative spending over the selected range', icon: 'cumulative', render: cumulativeLinePlot.render, filters: true, showNecessityToggles: true },
+  { path: '/income-expenditure', label: 'Income Expenditure View', title: 'Income Expenditure View', subtitle: 'Income streams flowing into expenditure', icon: 'flow', render: incomeExpenditure.render, filters: true, showNecessityToggles: true, hideCategoryFilter: true, hideNecessityFilter: true },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -409,12 +422,19 @@ function rebuildFilterOptions() {
       },
     })
   );
+
+  const hideInvestments = el('filter-hide-investments');
+  const hideDonations = el('filter-hide-donations');
+  if (hideInvestments) hideInvestments.checked = !!store.get(store.KEYS.hideInvestments);
+  if (hideDonations) hideDonations.checked = !!store.get(store.KEYS.hideDonations);
 }
 
 function wireFilterBar() {
   const start = el('filter-start');
   const end = el('filter-end');
   const reset = el('filter-reset');
+  const hideInvestments = el('filter-hide-investments');
+  const hideDonations = el('filter-hide-donations');
 
   start.addEventListener('change', () => {
     store.set(store.KEYS.dateStart, start.value || null);
@@ -424,12 +444,22 @@ function wireFilterBar() {
     store.set(store.KEYS.dateEnd, end.value || null);
     router.refresh();
   });
+  hideInvestments.addEventListener('change', () => {
+    store.set(store.KEYS.hideInvestments, hideInvestments.checked);
+    router.refresh();
+  });
+  hideDonations.addEventListener('change', () => {
+    store.set(store.KEYS.hideDonations, hideDonations.checked);
+    router.refresh();
+  });
   reset.addEventListener('click', () => {
     const minDate = (meta && meta.date_min) || api.todayISO();
     store.set(store.KEYS.dateStart, minDate);
     store.set(store.KEYS.dateEnd, api.todayISO());
     store.set(store.KEYS.categories, []);
     store.set(store.KEYS.necessity, []);
+    store.set(store.KEYS.hideInvestments, false);
+    store.set(store.KEYS.hideDonations, false);
     rebuildFilterOptions();
     router.refresh();
   });
@@ -448,6 +478,8 @@ function resetFiltersForMeta() {
   store.set(store.KEYS.dateEnd, maxDate < today ? maxDate : today);
   store.set(store.KEYS.categories, []);
   store.set(store.KEYS.necessity, []);
+  store.set(store.KEYS.hideInvestments, false);
+  store.set(store.KEYS.hideDonations, false);
 }
 
 async function onDemoToggle() {
@@ -539,8 +571,10 @@ function handleRoute(def, path) {
   // from a page that hides them restores them on the next page.
   const catWrap = el('filter-cat-wrap');
   const necWrap = el('filter-nec-wrap');
+  const hideWrap = el('filter-hide-wrap');
   if (catWrap) catWrap.hidden = !!def.hideCategoryFilter;
   if (necWrap) necWrap.hidden = !!def.hideNecessityFilter;
+  if (hideWrap) hideWrap.hidden = !def.showNecessityToggles;
 
   for (const a of document.querySelectorAll('.nav-item')) {
     a.classList.toggle('active', a.dataset.path === path);
@@ -562,6 +596,7 @@ function registerRoutes() {
       filters: !!item.filters,
       hideCategoryFilter: !!item.hideCategoryFilter,
       hideNecessityFilter: !!item.hideNecessityFilter,
+      showNecessityToggles: !!item.showNecessityToggles,
       render: item.render,
     });
   }

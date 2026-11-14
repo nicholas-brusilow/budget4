@@ -1,26 +1,32 @@
-// Income Expenditure View — income streams flowing into expenditure via a
-// hand-drawn SVG ribbon diagram. Expenditure can be grouped by Category or
-// Necessity Level. A red "Deficit" node appears when spending exceeds income.
+// Income Expenditure View — income streams merge into a single united income
+// bar before flowing out to expenditure via a hand-drawn SVG ribbon diagram.
+// Expenditure can be grouped by Category or Necessity Level. A red "Deficit"
+// node appears when spending exceeds income.
 
 import * as api from '../api.js';
 import * as store from '../store.js';
 import * as charts from '../charts.js';
-import { getMeta, toast } from '../app.js';
+import { getMeta, toast, excludedNecessities } from '../app.js';
 
 const W = 1000;
 const LABEL_W = 208;
 const BAR_W = 22;
 const NODE_GAP = 8;
 const TOP_PAD = 54;
-const BOTTOM_PAD = 24;
+const BOTTOM_PAD = 76;
 const MIN_NODE = 34; // room for two label lines, prevents label overlap
 const MIN_AVAIL = 340;
 const X_LEFT = LABEL_W; // 208
 const X_RIGHT = W - LABEL_W - BAR_W; // 770
 const MID_X = (X_LEFT + BAR_W + X_RIGHT) / 2; // 500
-const INCOME_COLORS = ['#22c55e', '#34d399', '#2dd4bf', '#38bdf8', '#60a5fa', '#818cf8', '#4ade80', '#a7f3d0'];
+const MID_BAR_W = 28;
+const MID_BAR_X = MID_X - MID_BAR_W / 2;
+const INCOME_COLORS = ['#22c55e', '#34d399', '#4ade80', '#16a34a', '#10b981', '#059669', '#6ee7b7', '#a7f3d0'];
 const EXPENSE_COLORS = ['#6c5ce7', '#00d2ff', '#f59e0b', '#a78bfa', '#fb923c', '#facc15', '#f472b6', '#2dd4bf', '#93c5fd', '#c4b5fd'];
 const DEFICIT_COLOR = '#ef4444';
+const UNITED_INCOME_COLOR = '#22c55e';
+
+let unitedBarSeq = 0;
 
 function svgEl(tag, attrs = {}, text = null) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -167,15 +173,41 @@ export async function render(outlet) {
     const yL = place(hL);
     const yR = place(hR);
 
+    // United income bar: every source on the left flows into one continuous
+    // bar in the middle, which then distributes the pooled income to the
+    // expenditure categories on the right.
+    const unitedH = Math.max(2, D * scale);
+    const unitedY = TOP_PAD + (contentH - unitedH) / 2;
+    const midSlices = [];
+    let midCursor = unitedY;
+    for (const node of left) {
+      midSlices.push({ start: midCursor });
+      midCursor += node.amount * scale;
+    }
+
     const svg = svgEl('svg', {
       class: 'flow-svg',
       viewBox: `0 0 ${W} ${svgH}`,
       preserveAspectRatio: 'xMidYMin meet',
       role: 'img',
-      'aria-label': 'Income flowing into expenditure',
+      'aria-label': 'Income flowing into a united income bar and out to expenditure',
     });
     const ribbonLayer = svgEl('g');
     const nodeLayer = svgEl('g');
+    const clipId = `ie-united-bar-${++unitedBarSeq}`;
+    const defs = svgEl('defs');
+    const clip = svgEl('clipPath', { id: clipId });
+    clip.appendChild(
+      svgEl('rect', {
+        x: MID_BAR_X,
+        y: unitedY,
+        width: MID_BAR_W,
+        height: unitedH,
+        rx: 4,
+      })
+    );
+    defs.appendChild(clip);
+    svg.appendChild(defs);
     svg.appendChild(ribbonLayer);
     svg.appendChild(nodeLayer);
 
@@ -186,36 +218,70 @@ export async function render(outlet) {
     nodeLayer.appendChild(
       svgEl(
         'text',
+        { class: 'flow-col-head', x: MID_X, y: 24, 'text-anchor': 'middle' },
+        'United Income'
+      )
+    );
+    nodeLayer.appendChild(
+      svgEl(
+        'text',
         { class: 'flow-col-head', x: X_RIGHT + BAR_W, y: 24, 'text-anchor': 'end' },
         `Expenditure by ${group === 'necessity' ? 'Necessity Level' : 'Category'}`
       )
     );
 
-    // Ribbons. Cursors advance for every pair; only hairlines are skipped so
-    // the column geometry stays aligned with the node heights.
+    // Left ribbons: each source merges into its slice of the united bar.
     const lc = yL.slice();
-    const rc = yR.slice();
     for (let i = 0; i < left.length; i++) {
-      for (let j = 0; j < right.length; j++) {
-        const amount = (left[i].amount * right[j].amount) / D;
-        const t = amount * scale;
-        const y0 = lc[i];
-        const y1 = rc[j];
-        lc[i] += t;
-        rc[j] += t;
-        if (t < 0.75) continue;
-        const x0 = X_LEFT + BAR_W;
-        const x1 = X_RIGHT;
-        const path = svgEl('path', {
-          class: 'flow-ribbon',
-          fill: left[i].color,
-          d: `M ${x0} ${y0} C ${MID_X} ${y0} ${MID_X} ${y1} ${x1} ${y1} L ${x1} ${y1 + t} C ${MID_X} ${y1 + t} ${MID_X} ${y0 + t} ${x0} ${y0 + t} Z`,
-        });
-        path.appendChild(
-          svgEl('title', {}, `${left[i].name} → ${right[j].name}: ${charts.formatCurrency(amount)}`)
-        );
-        ribbonLayer.appendChild(path);
-      }
+      const t = left[i].amount * scale;
+      const y0 = lc[i];
+      lc[i] += t;
+      if (t < 0.75) continue;
+      const x0 = X_LEFT + BAR_W;
+      const x1 = MID_BAR_X;
+      const mx = (x0 + x1) / 2;
+      const y1 = midSlices[i].start;
+      const path = svgEl('path', {
+        class: 'flow-ribbon',
+        fill: left[i].color,
+        d: `M ${x0} ${y0} C ${mx} ${y0} ${mx} ${y1} ${x1} ${y1} L ${x1} ${y1 + t} C ${mx} ${y1 + t} ${mx} ${y0 + t} ${x0} ${y0 + t} Z`,
+      });
+      path.appendChild(
+        svgEl(
+          'title',
+          {},
+          `${left[i].name} → United Income: ${charts.formatCurrency(left[i].amount)}`
+        )
+      );
+      ribbonLayer.appendChild(path);
+    }
+
+    // Right ribbons: the united bar streams out to every expenditure group.
+    const rc = yR.slice();
+    let outCursor = unitedY;
+    for (let j = 0; j < right.length; j++) {
+      const t = right[j].amount * scale;
+      const y1 = rc[j];
+      rc[j] += t;
+      const y0 = outCursor;
+      outCursor += t;
+      if (t < 0.75) continue;
+      const x0 = MID_BAR_X + MID_BAR_W;
+      const x1 = X_RIGHT;
+      const mx = (x0 + x1) / 2;
+      const path = svgEl('path', {
+        class: 'flow-ribbon',
+        fill: right[j].color,
+        d: `M ${x0} ${y0} C ${mx} ${y0} ${mx} ${y1} ${x1} ${y1} L ${x1} ${y1 + t} C ${mx} ${y1 + t} ${mx} ${y0 + t} ${x0} ${y0 + t} Z`,
+      });
+      path.appendChild(
+        svgEl(
+          'title',
+          {},
+          `United Income → ${right[j].name}: ${charts.formatCurrency(right[j].amount)}`
+        )
+      );
+      ribbonLayer.appendChild(path);
     }
 
     // Left nodes with labels outside the bar.
@@ -283,6 +349,58 @@ export async function render(outlet) {
       nodeLayer.appendChild(g);
     }
 
+    // The united bar itself: pooled income in green, any deficit in red.
+    const united = svgEl('g', { class: 'flow-node' });
+    const unitedFill = svgEl('g', { 'clip-path': `url(#${clipId})` });
+    unitedFill.appendChild(
+      svgEl('rect', {
+        x: MID_BAR_X,
+        y: unitedY,
+        width: MID_BAR_W,
+        height: unitedH,
+        fill: UNITED_INCOME_COLOR,
+      })
+    );
+    if (deficit > 0) {
+      unitedFill.appendChild(
+        svgEl('rect', {
+          x: MID_BAR_X,
+          y: unitedY,
+          width: MID_BAR_W,
+          height: Math.max(2, deficit * scale),
+          fill: DEFICIT_COLOR,
+        })
+      );
+    }
+    united.appendChild(unitedFill);
+    united.appendChild(
+      svgEl(
+        'title',
+        {},
+        deficit > 0
+          ? `United Income: ${charts.formatCurrency(income)} · Deficit: ${charts.formatCurrency(deficit)}`
+          : `United Income: ${charts.formatCurrency(income)}`
+      )
+    );
+    nodeLayer.appendChild(united);
+
+    // Total income, centred beneath the united income bar.
+    const totalY = TOP_PAD + contentH + 26;
+    nodeLayer.appendChild(
+      svgEl(
+        'text',
+        { class: 'flow-total-label', x: MID_X, y: totalY, 'text-anchor': 'middle' },
+        'Total Income'
+      )
+    );
+    nodeLayer.appendChild(
+      svgEl(
+        'text',
+        { class: 'flow-total-amount', x: MID_X, y: totalY + 24, 'text-anchor': 'middle' },
+        charts.formatCurrency(income)
+      )
+    );
+
     scroll.appendChild(svg);
     if (right.length === 0) {
       const note = document.createElement('p');
@@ -298,7 +416,11 @@ export async function render(outlet) {
     const start = store.get(store.KEYS.dateStart) || meta.date_min || api.todayISO();
     const end = store.get(store.KEYS.dateEnd) || api.todayISO();
     try {
-      const res = await api.getVisualData({ date_start: start, date_end: end });
+      const res = await api.getVisualData({
+        date_start: start,
+        date_end: end,
+        exclude_necessity: excludedNecessities(),
+      });
       if (destroyed || seq !== loadSeq) return;
       if (!scroll.isConnected) return;
       rowsCache = Array.isArray(res && res.rows) ? res.rows : [];

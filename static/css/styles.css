@@ -594,7 +594,7 @@ table.data td select.select { padding-right: 24px; }
   margin-bottom: 16px;
 }
 .toolbar .grow { flex: 1 1 220px; }
-.toolbar .switches { display: flex; gap: 16px; align-items: center; padding-bottom: 4px; flex-wrap: wrap; }
+.switches { display: flex; gap: 16px; align-items: center; padding-bottom: 4px; flex-wrap: wrap; }
 
 /* ============================================================
    Multi-select popover
@@ -865,3 +865,5 @@ details.expander .expander-body { padding: 0 13px 13px; }
 .flow-node-label { fill: var(--text); font-family: var(--font); font-size: 12.5px; font-weight: 600; }
 .flow-node-amount { fill: var(--muted); font-family: var(--mono); font-size: 11px; }
 .flow-col-head { fill: var(--muted); font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.flow-total-label { fill: var(--muted); font-family: var(--font); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.flow-total-amount { fill: var(--success); font-family: var(--mono); font-size: 20px; font-weight: 700; }

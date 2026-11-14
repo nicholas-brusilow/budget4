@@ -3,7 +3,7 @@
 import * as api from '../api.js';
 import * as store from '../store.js';
 import * as charts from '../charts.js';
-import { getMeta, toast } from '../app.js';
+import { getMeta, toast, excludedNecessities } from '../app.js';
 
 const SCALES = [
   { value: 'total', label: 'Total', caption: 'Total Spending' },
@@ -94,6 +94,7 @@ export async function render(outlet) {
         date_end: end,
         category: store.get(store.KEYS.categories) || [],
         necessity: store.get(store.KEYS.necessity) || [],
+        exclude_necessity: excludedNecessities(),
       });
       if (destroyed || seq !== loadSeq) return;
       if (!catBox.isConnected || !necBox.isConnected) return;

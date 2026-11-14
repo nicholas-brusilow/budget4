@@ -15,6 +15,8 @@ export const KEYS = {
   pieScale: 'b4.pieScale',
   barScale: 'b4.barScale',
   ieGroup: 'b4.ieGroup',
+  hideInvestments: 'b4.hideInvestments',
+  hideDonations: 'b4.hideDonations',
 };
 
 const DEFAULTS = {
@@ -28,6 +30,8 @@ const DEFAULTS = {
   [KEYS.pieScale]: 'total',
   [KEYS.barScale]: 'total',
   [KEYS.ieGroup]: 'category',
+  [KEYS.hideInvestments]: false,
+  [KEYS.hideDonations]: false,
 };
 
 const cache = {};

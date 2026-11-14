@@ -39,6 +39,7 @@ def visual_data(
     date_end: Optional[datetime.date] = None,
     category: list[str] = Query(default=[]),
     necessity: list[str] = Query(default=[]),
+    exclude_necessity: list[str] = Query(default=[]),
     session: Session = Depends(get_session),
 ) -> dict:
     sql = _BASE_SQL
@@ -59,6 +60,10 @@ def visual_data(
         sql += " AND t.necessity_level IN :necs"
         params["necs"] = necessity
         expanding.append("necs")
+    if exclude_necessity:
+        sql += " AND (t.necessity_level IS NULL OR t.necessity_level NOT IN :exnecs)"
+        params["exnecs"] = exclude_necessity
+        expanding.append("exnecs")
 
     sql += " GROUP BY 1, 2, 3 ORDER BY 1"
 
