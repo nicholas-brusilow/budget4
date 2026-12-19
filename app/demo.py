@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from .db import Base, SessionLocal, engine
 from .dedup import make_dedup_key
 from .importing import run_import
+from .migrations import ensure_month_spread, ensure_spread_day, ensure_transaction_source
 from .models import (
     CategorizationRule,
     Category,
@@ -51,13 +52,15 @@ def _tx(
     category: str,
     necessity_level: str,
     ignore: bool = False,
-    timescale: datetime.date | None = None,
-    timescale_end: datetime.date | None = None,
+    month_spread: int = 1,
+    spread_day: int | None = None,
 ) -> Transaction:
     """Build a fully categorized Transaction row."""
     amount = Decimal(str(round(float(amount), 2)))
     if not category or not necessity_level:
         raise ValueError(f"demo row {description!r} missing category/necessity")
+    if month_spread > 1 and spread_day is None:
+        spread_day = 1
     return Transaction(
         date=date,
         amount=amount,
@@ -65,8 +68,8 @@ def _tx(
         account=account,
         category=category,
         necessity_level=necessity_level,
-        timescale=timescale or date,
-        timescale_end=timescale_end or date,
+        month_spread=month_spread,
+        spread_day=spread_day,
         ignore=ignore,
         data_source=SOURCE_DEMO,
         dedup_key=make_dedup_key(date, amount, description),
@@ -124,8 +127,7 @@ def build_demo_transactions() -> list[Transaction]:
             DEMO_CHECKING,
             "Bills & Utilities",
             "basic",
-            timescale=_date(1, 1),
-            timescale_end=_date(8, 31),
+            month_spread=8,
         )
     )
 
@@ -153,8 +155,7 @@ def build_demo_transactions() -> list[Transaction]:
             DEMO_CHECKING,
             "Auto & Transport",
             "basic",
-            timescale=_date(1, 1),
-            timescale_end=_date(8, 31),
+            month_spread=8,
         )
     )
 
@@ -385,6 +386,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     Base.metadata.create_all(engine)
+    ensure_transaction_source(engine)
+    ensure_month_spread(engine)
+    ensure_spread_day(engine)
     with SessionLocal() as session:
         if args.command == "reset":
             reset_to_demo(session)

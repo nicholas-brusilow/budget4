@@ -171,6 +171,12 @@ export function todayISO() {
   return toISO(new Date());
 }
 
+/** First day of the current local month as YYYY-MM-DD. */
+export function monthStartISO() {
+  const now = new Date();
+  return toISO(new Date(now.getFullYear(), now.getMonth(), 1));
+}
+
 /**
  * Parse a YYYY-MM-DD string into a *local* Date. Never use
  * `new Date('YYYY-MM-DD')` — that is UTC and can shift the day.

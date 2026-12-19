@@ -1,6 +1,7 @@
 """SQLAlchemy 2.x models. All tables are created via Base.metadata.create_all."""
 import datetime
 from decimal import Decimal
+from typing import Optional
 
 from sqlalchemy import (
     BigInteger,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +65,12 @@ class Transaction(Base):
         Index("ix_transactions_account", "account"),
         Index("ix_transactions_ignore", "ignore"),
         Index("ix_transactions_data_source", "data_source"),
+        Index("ix_transactions_spread_day", "spread_day"),
+        CheckConstraint("month_spread >= 1", name="ck_transactions_month_spread"),
+        CheckConstraint(
+            "spread_day IS NULL OR (spread_day BETWEEN 1 AND 31)",
+            name="ck_transactions_spread_day",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -72,8 +80,12 @@ class Transaction(Base):
     account: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     category: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     necessity_level: Mapped[str] = mapped_column(String(200), nullable=False, default="")
-    timescale: Mapped[datetime.date] = mapped_column(Date, nullable=False)
-    timescale_end: Mapped[datetime.date] = mapped_column(Date, nullable=False)
+    month_spread: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    # NULL means the transaction is not spread. Set together with month_spread
+    # from the Month Spread page; 1-31 is the desired day of each month.
+    spread_day: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     ignore: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     data_source: Mapped[str] = mapped_column(
         String(16), nullable=False, default="live", server_default="live"

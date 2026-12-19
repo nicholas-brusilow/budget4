@@ -518,24 +518,26 @@ table.data td select.select { padding-right: 24px; }
 .desc-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .desc-wrap .badge { flex: 0 0 auto; }
 
-/* Expenditures table: sized so all nine columns fit a 1440px display without
+/* Expenditures table: sized so all seven columns fit a 1440px display without
    horizontal scrolling, while the inline editors stay readable — full category
-   names, visible date pickers and ignore toggles. Narrower screens scroll. */
+   names and ignore toggles. Narrower screens scroll. */
 .data-tx th,
 .data-tx td { padding-left: 8px; padding-right: 8px; }
-.data-tx .td-desc { max-width: 162px; }
+.data-tx .td-desc { max-width: 220px; }
 .data-tx td:nth-child(1) { white-space: nowrap; font-size: 12px; }
 .data-tx td:nth-child(3) { max-width: 98px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .data-tx td:nth-child(4) { font-size: 12px; }
 .data-tx td:nth-child(5) { min-width: 162px; }
 .data-tx td:nth-child(6) { min-width: 118px; }
-.data-tx td:nth-child(7),
-.data-tx td:nth-child(8) { min-width: 132px; }
-.data-tx td:nth-child(7) .input,
-.data-tx td:nth-child(8) .input { width: 108px; min-width: 0; }
 .data-tx td select.select { padding-right: 20px; }
-.data-tx th:nth-child(9),
-.data-tx td:nth-child(9) { width: 72px; text-align: center; }
+.data-tx th:nth-child(7),
+.data-tx td:nth-child(7) { width: 72px; text-align: center; }
+
+/* Month Spread tables */
+.data-spread td .input { width: 96px; }
+.data-spread td .select { min-width: 140px; }
+.data-spread td .ms-nec { min-width: 120px; }
+.data-spread .td-desc { max-width: 340px; }
 .td-muted { color: var(--muted); }
 .td-actions { text-align: right; white-space: nowrap; }
 .td-actions .btn { margin-left: 6px; }
@@ -783,6 +785,131 @@ table.data td select.select { padding-right: 24px; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 10px; }
 
 /* ============================================================
+   Bar Charts — transaction breakdown pop-up
+   ============================================================ */
+
+.bar-clickable { cursor: pointer; }
+.bar-pop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 105;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 5, 10, 0.58);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.bar-pop-overlay.visible { opacity: 1; }
+.bar-pop {
+  width: min(880px, 100%);
+  max-height: min(78vh, 600px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transform: translateY(8px) scale(0.985);
+  transition: transform 0.16s ease;
+}
+.bar-pop-overlay.visible .bar-pop { transform: none; }
+.bar-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.bar-pop-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bar-pop-title h3 {
+  font-size: 15px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-pop-title .hint { color: var(--muted); font-size: 12px; }
+.bar-pop-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(250px, 0.92fr);
+  gap: 16px;
+  padding: 14px 16px 16px;
+  min-height: 0;
+  overflow: auto;
+}
+.bar-pop-list {
+  min-height: 0;
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #0e111a;
+}
+.bar-pop-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.bar-pop-rows { overflow-y: auto; }
+.bar-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+}
+.bar-pop-row:last-child { border-bottom: none; }
+.bar-pop-swatch { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+.bar-pop-tx { flex: 1; min-width: 0; }
+.bar-pop-desc {
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-pop-meta {
+  margin-top: 1px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-pop-amt { font-size: 12px; font-weight: 650; white-space: nowrap; }
+.bar-pop-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+.bar-pop-chart-box { position: relative; width: 100%; height: 280px; }
+.bar-pop-note { color: var(--muted); font-size: 11.5px; text-align: center; }
+
+@media (max-width: 700px) {
+  .bar-pop-body { grid-template-columns: 1fr; }
+  .bar-pop-list { max-height: 240px; }
+  .bar-pop-chart-box { height: 220px; }
+}
+
+/* ============================================================
    Small utility
    ============================================================ */
 
@@ -857,7 +984,7 @@ details.expander .expander-body { padding: 0 13px 13px; }
    ============================================================ */
 
 .flow-scroll { overflow-x: auto; }
-.flow-svg { display: block; width: 100%; height: auto; min-width: 720px; }
+.flow-svg { display: block; width: 85%; height: auto; max-height: 65vh; min-width: 612px; margin: 0 auto; }
 .flow-ribbon { fill-opacity: 0.28; transition: fill-opacity 0.15s ease; }
 .flow-ribbon:hover { fill-opacity: 0.55; }
 .flow-node rect { transition: filter 0.15s ease; }
@@ -867,3 +994,24 @@ details.expander .expander-body { padding: 0 13px 13px; }
 .flow-col-head { fill: var(--muted); font-family: var(--font); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .flow-total-label { fill: var(--muted); font-family: var(--font); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .flow-total-amount { fill: var(--success); font-family: var(--mono); font-size: 20px; font-weight: 700; }
+
+/* ============================================================
+   Stacked Bar Comparison
+   ============================================================ */
+
+.sbc-svg { display: block; width: 100%; max-width: 1400px; height: auto; max-height: 78vh; margin: 0 auto; }
+.sbc-bar-bg { fill: rgba(255, 255, 255, 0.035); }
+.sbc-seg { transition: filter 0.15s ease; }
+.sbc-seg:hover { filter: brightness(1.22); }
+.sbc-clickable { cursor: pointer; }
+.sbc-leader { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; }
+.sbc-head { fill: var(--muted); font-family: var(--font); font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.sbc-head-total { font-family: var(--mono); font-size: 16px; font-weight: 700; }
+.sbc-head-total.pos { fill: var(--success); }
+.sbc-head-total.neg { fill: var(--danger); }
+.sbc-name { fill: var(--text); font-family: var(--font); font-size: 12px; font-weight: 600; }
+.sbc-value { fill: var(--muted); font-family: var(--mono); font-size: 10.5px; }
+.sbc-label text { paint-order: stroke fill; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; }
+.sbc-label:hover .sbc-name { fill: #fff; }
+.sbc-fixed-bg { fill: rgba(148, 163, 184, 0.18); stroke: rgba(148, 163, 184, 0.55); stroke-width: 1; }
+.sbc-fixed-text { fill: #cbd5e1; font-family: var(--font); font-size: 9.5px; font-weight: 700; letter-spacing: 0.03em; }

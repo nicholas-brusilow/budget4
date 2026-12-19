@@ -13,7 +13,7 @@ from .config import STATIC_DIR
 from .db import Base, SessionLocal, engine
 from .demo import ensure_demo_seeded
 from .importing import run_import
-from .migrations import ensure_transaction_source
+from .migrations import ensure_month_spread, ensure_spread_day, ensure_transaction_source
 from .routers import categoricals, demo, imports, meta, rules, transactions, visual
 from .seed import seed
 from .settings import is_demo
@@ -42,6 +42,8 @@ async def lifespan(app: FastAPI):
 
     Base.metadata.create_all(engine)
     ensure_transaction_source(engine)
+    ensure_month_spread(engine)
+    ensure_spread_day(engine)
 
     with SessionLocal() as session:
         demo = is_demo(session)

@@ -1,7 +1,8 @@
 """Visualization data endpoint.
 
-Spreads each transaction across its timescale -> timescale_end range in a
-single SQL statement, then groups by (day, category, necessity_level).
+Expands each spread transaction into equal monthly installments on its chosen
+day of the month (clamped to the month's end, with an installment suffix in
+the description), leaving unspread rows as-is in a single SQL statement.
 """
 import datetime
 from typing import Optional
@@ -12,24 +13,20 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..settings import get_data_source
+from ..spread_sql import SPREAD_SELECT_SQL
 
 router = APIRouter(tags=["visual"])
 
-_BASE_SQL = """
-SELECT gs::date AS date,
-       t.category AS category,
-       t.necessity_level AS necessity_level,
-       SUM(t.amount / d.divisor) AS amount
-FROM transactions t
-CROSS JOIN LATERAL (
-    SELECT GREATEST((t.timescale_end - t.timescale) + 1, 1) AS divisor
-) d
-CROSS JOIN LATERAL generate_series(
-    t.timescale,
-    GREATEST(t.timescale, t.timescale_end),
-    interval '1 day'
-) AS gs
-WHERE t.ignore = false AND t.data_source = :source
+_BASE_SQL = f"""
+SELECT x.date AS date,
+       x.description AS description,
+       x.category AS category,
+       x.necessity_level AS necessity_level,
+       x.amount AS amount,
+       x.tx_id AS tx_id,
+       x.installment AS installment
+FROM ({SPREAD_SELECT_SQL}) x
+WHERE x.ignore = false AND x.data_source = :source
 """
 
 
@@ -42,30 +39,30 @@ def visual_data(
     exclude_necessity: list[str] = Query(default=[]),
     session: Session = Depends(get_session),
 ) -> dict:
-    sql = _BASE_SQL
+    sql = _BASE_SQL + " AND TRUE"
     params: dict = {"source": get_data_source(session)}
     expanding: list[str] = []
 
     if date_start is not None:
-        sql += " AND gs::date >= :date_start"
+        sql += " AND x.date >= :date_start"
         params["date_start"] = date_start
     if date_end is not None:
-        sql += " AND gs::date <= :date_end"
+        sql += " AND x.date <= :date_end"
         params["date_end"] = date_end
     if category:
-        sql += " AND t.category IN :cats"
+        sql += " AND x.category IN :cats"
         params["cats"] = category
         expanding.append("cats")
     if necessity:
-        sql += " AND t.necessity_level IN :necs"
+        sql += " AND x.necessity_level IN :necs"
         params["necs"] = necessity
         expanding.append("necs")
     if exclude_necessity:
-        sql += " AND (t.necessity_level IS NULL OR t.necessity_level NOT IN :exnecs)"
+        sql += " AND (x.necessity_level IS NULL OR x.necessity_level NOT IN :exnecs)"
         params["exnecs"] = exclude_necessity
         expanding.append("exnecs")
 
-    sql += " GROUP BY 1, 2, 3 ORDER BY 1"
+    sql += " ORDER BY x.date, x.tx_id, x.installment"
 
     stmt = text(sql)
     for name in expanding:
@@ -77,6 +74,7 @@ def visual_data(
             {
                 "date": row.date.isoformat(),
                 "amount": float(row.amount),
+                "description": row.description or "",
                 "category": row.category or "",
                 "necessity_level": row.necessity_level or "",
             }

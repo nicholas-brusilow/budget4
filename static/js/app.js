@@ -8,6 +8,7 @@ import * as charts from './charts.js';
 
 import * as expenditures from './pages/expenditures.js';
 import * as createTransaction from './pages/create_transaction.js';
+import * as monthSpread from './pages/month_spread.js';
 import * as importSettings from './pages/import_settings.js';
 import * as categories from './pages/categories.js';
 import * as autoCategorization from './pages/auto_categorization.js';
@@ -16,6 +17,7 @@ import * as barCharts from './pages/bar_charts.js';
 import * as monthOverMonth from './pages/month_over_month.js';
 import * as cumulativeLinePlot from './pages/cumulative_line_plot.js';
 import * as incomeExpenditure from './pages/income_expenditure.js';
+import * as stackedBarComparison from './pages/stacked_bar_comparison.js';
 
 /* ------------------------------------------------------------------ */
 /* Shared meta                                                         */
@@ -81,6 +83,7 @@ const ICONS = {
   expenditures:
     '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
   create: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  spread: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="11" cy="18" r="1.6"/>',
   import:
     '<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/>',
   categories:
@@ -91,6 +94,7 @@ const ICONS = {
   mom: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/>',
   cumulative: '<path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-7"/>',
   flow: '<circle cx="5" cy="6" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="12" r="2.2"/><path d="M7 6.8C12 7 14 9 16.8 11M7 17.2C12 17 14 15 16.8 13"/>',
+  stacked: '<rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="9" width="5" height="11" rx="1.5"/><path d="M5 12h5M14 15h5"/>',
 };
 
 function icon(name) {
@@ -100,13 +104,15 @@ function icon(name) {
 const NAV_ITEMS = [
   { path: '/expenditures', label: 'Expenditures', title: 'Expenditures', subtitle: 'Browse, filter and edit every transaction', icon: 'expenditures', render: expenditures.render, filters: true },
   { path: '/create', label: 'Create Transaction', title: 'Create Transaction', subtitle: 'Manually add a Cash or Crypto entry', icon: 'create', render: createTransaction.render },
+  { path: '/month-spread', label: 'Month Spread', title: 'Month Spread', subtitle: 'Spread transactions across monthly installments', icon: 'spread', render: monthSpread.render },
   { path: '/import', label: 'Import Settings', title: 'Import Settings', subtitle: 'Configure how account folders are parsed', icon: 'import', render: importSettings.render },
   { path: '/categories', label: 'Categories', title: 'Categories', subtitle: 'Manage categories and necessity levels', icon: 'categories', render: categories.render },
   { path: '/auto', label: 'Automatic Categorization', title: 'Automatic Categorization', subtitle: 'Regex rules and proposed categorizations', icon: 'auto', render: autoCategorization.render },
-  { path: '/pie', label: 'Pie Charts', title: 'Pie Charts', subtitle: 'Spending breakdown by category and necessity', icon: 'pie', render: pieCharts.render, filters: true, showNecessityToggles: true },
+  { path: '/stacked-bar', label: 'Stacked Bar Comparison', title: 'Stacked Bar Comparison', subtitle: 'Fixed and variable expenditures compared with income', icon: 'stacked', render: stackedBarComparison.render, filters: true, showNecessityToggles: true, hideCategoryFilter: true, hideNecessityFilter: true },
+  { path: '/pie', label: 'Pie Charts', title: 'Pie Charts', subtitle: 'Spending breakdown by category and necessity', icon: 'pie', render: pieCharts.render, filters: true, showNecessityToggles: true, archived: true },
   { path: '/bar', label: 'Bar Charts', title: 'Bar Charts', subtitle: 'Spending ranked by category and necessity', icon: 'bar', render: barCharts.render, filters: true, showNecessityToggles: true },
   { path: '/mom', label: 'Month-over-Month', title: 'Month-over-Month', subtitle: 'Compare complete months in the selected range', icon: 'mom', render: monthOverMonth.render, filters: true, showNecessityToggles: true },
-  { path: '/cumulative', label: 'Cumulative Line Plot', title: 'Cumulative Line Plot', subtitle: 'Cumulative spending over the selected range', icon: 'cumulative', render: cumulativeLinePlot.render, filters: true, showNecessityToggles: true },
+  { path: '/cumulative', label: 'Cumulative Line Plot', title: 'Cumulative Line Plot', subtitle: 'Cumulative spending over the selected range', icon: 'cumulative', render: cumulativeLinePlot.render, filters: true, showNecessityToggles: true, archived: true },
   { path: '/income-expenditure', label: 'Income Expenditure View', title: 'Income Expenditure View', subtitle: 'Income streams flowing into expenditure', icon: 'flow', render: incomeExpenditure.render, filters: true, showNecessityToggles: true, hideCategoryFilter: true, hideNecessityFilter: true },
 ];
 
@@ -381,11 +387,12 @@ function rebuildFilterOptions() {
   const end = el('filter-end');
   if (!start || !end) return;
 
-  const minDate = (meta && meta.date_min) || api.todayISO();
-  if (!store.get(store.KEYS.dateStart)) store.set(store.KEYS.dateStart, minDate);
-  if (!store.get(store.KEYS.dateEnd)) store.set(store.KEYS.dateEnd, api.todayISO());
-  start.value = store.get(store.KEYS.dateStart) || minDate;
-  end.value = store.get(store.KEYS.dateEnd) || api.todayISO();
+  const defaultStart = api.monthStartISO();
+  const defaultEnd = api.todayISO();
+  if (!store.get(store.KEYS.dateStart)) store.set(store.KEYS.dateStart, defaultStart);
+  if (!store.get(store.KEYS.dateEnd)) store.set(store.KEYS.dateEnd, defaultEnd);
+  start.value = store.get(store.KEYS.dateStart) || defaultStart;
+  end.value = store.get(store.KEYS.dateEnd) || defaultEnd;
   if (meta && meta.date_min) start.min = meta.date_min;
   if (meta && meta.date_max) end.max = meta.date_max;
 
@@ -453,8 +460,7 @@ function wireFilterBar() {
     router.refresh();
   });
   reset.addEventListener('click', () => {
-    const minDate = (meta && meta.date_min) || api.todayISO();
-    store.set(store.KEYS.dateStart, minDate);
+    store.set(store.KEYS.dateStart, api.monthStartISO());
     store.set(store.KEYS.dateEnd, api.todayISO());
     store.set(store.KEYS.categories, []);
     store.set(store.KEYS.necessity, []);
@@ -540,6 +546,7 @@ function buildNav() {
   const hashPath = String(window.location.hash || '').replace(/^#/, '');
   const activePath = hashPath && !hashPath.startsWith('/') ? `/${hashPath}` : hashPath;
   for (const item of NAV_ITEMS) {
+    if (item.archived) continue;
     const a = document.createElement('a');
     a.className = 'nav-item';
     a.href = `#${item.path}`;

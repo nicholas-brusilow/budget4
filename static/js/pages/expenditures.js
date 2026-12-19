@@ -141,8 +141,6 @@ export async function render(outlet) {
     const amount = Number(item.amount) || 0;
     const income = !!item.is_income || amount > 0;
     const cls = amount < 0 ? 'neg' : 'pos';
-    const timescale = item.timescale || item.date || '';
-    const timescaleEnd = item.timescale_end || timescale;
     const desc = api.esc(item.description || '');
     const incomeBadge = income ? '<span class="badge badge-income"><span class="dot"></span>Income</span>' : '';
     const ignoredBadge = item.ignore ? '<span class="badge badge-ignored">Ignored</span>' : '';
@@ -154,22 +152,15 @@ export async function render(outlet) {
         <td class="num ${cls}">${currency(amount)}</td>
         <td><select class="select" data-field="category" data-id="${api.esc(item.id)}">${selectedOptions(catNames, item.category || '')}</select></td>
         <td><select class="select" data-field="necessity_level" data-id="${api.esc(item.id)}">${selectedOptions(necNames, item.necessity_level || '')}</select></td>
-        <td><input type="date" class="input" data-field="timescale" data-id="${api.esc(item.id)}" value="${api.esc(timescale)}"></td>
-        <td><input type="date" class="input" data-field="timescale_end" data-id="${api.esc(item.id)}" value="${api.esc(timescaleEnd)}"></td>
         <td><input type="checkbox" data-field="ignore" data-id="${api.esc(item.id)}" ${item.ignore ? 'checked' : ''}></td>
       </tr>`;
   }
 
-  function applyPending(items) {
-    for (const item of items) {
-      const p = pendingEdits.get(item.id);
-      if (p) Object.assign(item, p);
-    }
-  }
-
   function renderTable() {
-    const items = data.items || [];
-    applyPending(items);
+    const items = (data.items || []).map((item) => {
+      const p = pendingEdits.get(String(item.id));
+      return p ? { ...item, ...p } : item;
+    });
 
     if (!items.length) {
       tableWrap.innerHTML = `
@@ -186,14 +177,14 @@ export async function render(outlet) {
         <thead>
           <tr>
             <th>Date</th><th>Description</th><th>Account</th><th class="num">Amount</th>
-            <th>Category</th><th>Necessity</th><th>Timescale</th><th>Timescale End</th><th>Ignored</th>
+            <th>Category</th><th>Necessity</th><th>Ignored</th>
           </tr>
         </thead>
         <tbody>${items.map(rowHtml).join('')}</tbody>
       </table>`;
 
     for (const tr of tableWrap.querySelectorAll('tbody tr')) {
-      if (pendingEdits.has(tr.dataset.id)) tr.classList.add('row-dirty');
+      if (pendingEdits.has(String(tr.dataset.id))) tr.classList.add('row-dirty');
     }
   }
 
@@ -234,6 +225,7 @@ export async function render(outlet) {
       const params = Object.assign(globalParams(), {
         hide_ignored: !!store.get(store.KEYS.hideIgnored),
         uncategorized_only: uncat.checked,
+        expand_spread: true,
         search: search || undefined,
         page: page,
         page_size: pageSize,
@@ -300,12 +292,7 @@ export async function render(outlet) {
     if (field === 'ignore') value = target.checked;
     else value = target.value;
 
-    const orig =
-      field === 'ignore'
-        ? !!item.ignore
-        : field === 'timescale' || field === 'timescale_end'
-        ? item[field] || item.date || ''
-        : item[field] || '';
+    const orig = field === 'ignore' ? !!item.ignore : item[field] || '';
 
     let p = pendingEdits.get(id) || {};
     if (String(value) === String(orig)) delete p[field];
@@ -340,11 +327,10 @@ export async function render(outlet) {
   });
 
   saveBtn.addEventListener('click', async () => {
-    const updates = [...pendingEdits.entries()].map(([id, changes]) => {
-      const out = { id };
-      for (const [k, v] of Object.entries(changes)) out[k] = v;
-      return out;
-    });
+    const updates = [];
+    for (const [id, changes] of pendingEdits.entries()) {
+      updates.push({ id, ...changes });
+    }
     if (!updates.length) return;
     saveBtn.disabled = true;
     try {

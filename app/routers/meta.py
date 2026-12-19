@@ -7,6 +7,7 @@ from ..db import get_session
 from ..importing import load_configs, pending_accounts
 from ..models import Category, NecessityLevel, Transaction
 from ..settings import get_data_source, is_demo
+from ..spread_sql import SPREAD_SELECT_SQL
 
 router = APIRouter(tags=["meta"])
 
@@ -76,10 +77,19 @@ def meta(session: Session = Depends(get_session)) -> dict:
         ).scalars().all()
     ]
 
+    # Bounds cover displayed dates: spread transactions appear on their chosen
+    # day of each month across all installments, so derive bounds from the same
+    # expansion used by the Expenditures and chart views.
     date_min, date_max = session.execute(
-        select(func.min(Transaction.date), func.max(Transaction.date)).where(
-            Transaction.data_source == source
-        )
+        text(
+            f"""
+            SELECT MIN(x.date) AS date_min,
+                   MAX(x.date) AS date_max
+            FROM ({SPREAD_SELECT_SQL}) x
+            WHERE x.data_source = :source
+            """
+        ),
+        {"source": source},
     ).one()
     transaction_count = session.execute(
         select(func.count())

@@ -1,6 +1,6 @@
 """Pydantic request models for the Budget4 API."""
 import datetime
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
@@ -18,9 +18,9 @@ class TransactionUpdateItem(BaseModel):
     id: int
     category: Optional[str] = None
     necessity_level: Optional[str] = None
-    # Kept as strings so malformed dates can be reported as 400 (not Pydantic 422).
-    timescale: Optional[str] = None
-    timescale_end: Optional[str] = None
+    # Typed Any so bad values are parsed/validated in the endpoint (400, not 422).
+    month_spread: Any = None
+    spread_day: Any = None
     ignore: Optional[bool] = None
 
 

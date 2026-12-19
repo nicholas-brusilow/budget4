@@ -4,6 +4,7 @@ import * as api from '../api.js';
 import * as store from '../store.js';
 import * as charts from '../charts.js';
 import { getMeta, toast, excludedNecessities } from '../app.js';
+import { openTransactionPopup, closeActivePopup } from '../transaction_popup.js';
 
 const SCALES = [
   { value: 'total', label: 'Total', caption: 'Total Spending' },
@@ -61,12 +62,22 @@ export async function render(outlet) {
     </div>
     <div class="card-grid">
       <div class="card chart-card">
-        <div class="card-head"><div class="card-title"><h2 id="bar-cat-title">Spending by Category</h2></div></div>
-        <div class="chart-box tall"><canvas id="bar-cat"></canvas></div>
+        <div class="card-head">
+          <div class="card-title">
+            <h2 id="bar-cat-title">Spending by Category</h2>
+            <span class="hint">Click any bar to see its transactions and a per-transaction pie chart.</span>
+          </div>
+        </div>
+        <div class="chart-box tall"><canvas id="bar-cat" class="bar-clickable"></canvas></div>
       </div>
       <div class="card chart-card">
-        <div class="card-head"><div class="card-title"><h2 id="bar-nec-title">Spending by Necessity Level</h2></div></div>
-        <div class="chart-box tall"><canvas id="bar-nec"></canvas></div>
+        <div class="card-head">
+          <div class="card-title">
+            <h2 id="bar-nec-title">Spending by Necessity Level</h2>
+            <span class="hint">Click any bar to see its transactions and a per-transaction pie chart.</span>
+          </div>
+        </div>
+        <div class="chart-box tall"><canvas id="bar-nec" class="bar-clickable"></canvas></div>
       </div>
     </div>`;
 
@@ -86,11 +97,44 @@ export async function render(outlet) {
     load();
   });
 
+  function bindBarClicks(canvas, chart, entries, rows, keyField, blankLabel, titlePrefix) {
+    if (!canvas || !chart) return;
+    canvas.addEventListener('click', (event) => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const pos = {
+        x: ((event.clientX - rect.left) / rect.width) * chart.width,
+        y: ((event.clientY - rect.top) / rect.height) * chart.height,
+        native: event,
+      };
+      const points = chart.getElementsAtEventForMode(pos, 'nearest', { intersect: true }, chart);
+      if (!points || !points.length) return;
+      const entry = entries[points[0].index];
+      if (!entry) return;
+      const group = entry[0];
+      const transactions = rows
+        .map((row) => ({
+          ...row,
+          rawAmount: Number(row.amount) || 0,
+          amount: Math.abs(Number(row.amount) || 0),
+          groupKey: row[keyField] || blankLabel,
+        }))
+        .filter((row) => row.rawAmount < 0 && row.groupKey === group)
+        .sort((a, b) => b.amount - a.amount || String(b.date).localeCompare(String(a.date)));
+      openTransactionPopup({
+        title: titlePrefix ? `${titlePrefix}: ${group}` : group,
+        subtitle: 'Actual transaction amounts',
+        transactions,
+      });
+    });
+  }
+
   async function load() {
     const seq = ++loadSeq;
+    closeActivePopup();
     charts.destroyCharts(myCharts);
-    catBox.innerHTML = '<canvas></canvas>';
-    necBox.innerHTML = '<canvas></canvas>';
+    catBox.innerHTML = '<canvas class="bar-clickable"></canvas>';
+    necBox.innerHTML = '<canvas class="bar-clickable"></canvas>';
     const start = store.get(store.KEYS.dateStart) || (meta.date_min || api.todayISO());
     const end = store.get(store.KEYS.dateEnd) || api.todayISO();
     try {
@@ -126,23 +170,27 @@ export async function render(outlet) {
       if (!catEntries.length) {
         empty(catBox, 'No spending in the selected range.');
       } else {
-        myCharts.push(charts.makeBar(catCanvas, {
+        const chart = charts.makeBar(catCanvas, {
           labels: catEntries.map((e) => e[0]),
           values: catEntries.map((e) => e[1] / divisor),
           colors: charts.palette(catEntries.length),
           horizontal: true,
-        }));
+        });
+        myCharts.push(chart);
+        bindBarClicks(catCanvas, chart, catEntries, rows, 'category', 'Uncategorized', 'Category');
       }
 
       if (!necEntries.length) {
         empty(necBox, 'No spending in the selected range.');
       } else {
-        myCharts.push(charts.makeBar(necCanvas, {
+        const chart = charts.makeBar(necCanvas, {
           labels: necEntries.map((e) => e[0]),
           values: necEntries.map((e) => e[1] / divisor),
           colors: charts.palette(necEntries.length),
           horizontal: true,
-        }));
+        });
+        myCharts.push(chart);
+        bindBarClicks(necCanvas, chart, necEntries, rows, 'necessity_level', 'Unassigned', 'Necessity');
       }
     } catch (err) {
       if (destroyed || seq !== loadSeq) return;
@@ -164,6 +212,7 @@ export async function render(outlet) {
 
   return function cleanup() {
     destroyed = true;
+    closeActivePopup();
     charts.destroyCharts(myCharts);
   };
 }
